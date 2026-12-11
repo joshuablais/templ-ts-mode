@@ -43,6 +43,27 @@
 (require 'js)
 (require 'css-mode)
 
+;; Emacs 31 removed several go-ts-mode/js internals this mode relied on.
+;; Feature-test against the templ grammar directly instead.
+(defvar js--treesit-indent-rules)
+(defvar js--treesit-font-lock-settings)
+
+(defun templ-ts--query-supported-p (query)
+  "Return non-nil if QUERY compiles against the templ grammar."
+  (ignore-errors (treesit-query-compile 'templ query t) t))
+
+(defun templ-ts--js-indent-rules ()
+  "Return js-ts-mode indent rules (a function since Emacs 31)."
+  (if (fboundp 'js--treesit-indent-rules)
+      (js--treesit-indent-rules)
+    js--treesit-indent-rules))
+
+(defun templ-ts--js-font-lock-settings ()
+  "Return js-ts-mode font-lock settings (a function since Emacs 31)."
+  (if (fboundp 'js--treesit-font-lock-settings)
+      (js--treesit-font-lock-settings)
+    js--treesit-font-lock-settings))
+
 (defgroup templ-ts nil
   "Major mode for Templ, using Tree-Sitter."
   :group 'languages
@@ -82,7 +103,7 @@
    :language 'templ
    :feature 'constant
    `([(false) (nil) (true)] @font-lock-constant-face
-     ,@(when (go-ts-mode--iota-query-supported-p)
+     ,@(when (templ-ts--query-supported-p '((iota) @cap))
          '((iota) @font-lock-constant-face))
      (const_declaration
       (const_spec name: (identifier) @font-lock-constant-face)))
@@ -97,7 +118,7 @@
       name: (identifier) @font-lock-function-name-face)
      (method_declaration
       name: (field_identifier) @font-lock-function-name-face)
-     (,(if (go-ts-mode--method-elem-supported-p)
+     (,(if (templ-ts--query-supported-p '((method_elem) @cap))
            'method_elem
          'method_spec)
       name: (field_identifier) @font-lock-function-name-face)
@@ -207,7 +228,7 @@
 (defvar templ-ts--indent-rules
   `(;; Javascript used for script blocks that use the javascript
     ;; sub-parser.
-    ,(car js--treesit-indent-rules)
+    ,(car (templ-ts--js-indent-rules))
     ;; Templ rules, for the rest of the file.
     (templ
 
@@ -294,7 +315,9 @@
     (error "Tree-sitter for Templ isn't available"))
 
   (treesit-parser-create 'javascript)
-  (treesit-parser-create 'templ)
+  ;; Emacs 31 guesses the primary parser from the first range rule
+  ;; when unset, which fails on our function-based rule.  Declare it.
+  (setq-local treesit-primary-parser (treesit-parser-create 'templ))
 
   ;; Comments.
   (setq-local comment-start "// "
@@ -326,7 +349,7 @@
                                          templ-ts--go-font-lock-rules))
                      (root-compiled (apply #'treesit-font-lock-rules
                                            root-rules))
-                     (js-compiled js--treesit-font-lock-settings))
+                     (js-compiled (templ-ts--js-font-lock-settings)))
                 (append js-compiled root-compiled)))
 
   (treesit-major-mode-setup))
