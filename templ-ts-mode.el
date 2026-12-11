@@ -59,10 +59,18 @@
     js--treesit-indent-rules))
 
 (defun templ-ts--js-font-lock-settings ()
-  "Return js-ts-mode font-lock settings (a function since Emacs 31)."
-  (if (fboundp 'js--treesit-font-lock-settings)
-      (js--treesit-font-lock-settings)
-    js--treesit-font-lock-settings))
+  "Return js-ts-mode font-lock settings (a function since Emacs 31).
+Drop settings whose grammar is not installed: Emacs 31 compiles them
+eagerly at mode setup and signals on, e.g., a missing jsdoc grammar."
+  (let ((settings (if (fboundp 'js--treesit-font-lock-settings)
+                      (js--treesit-font-lock-settings)
+                    js--treesit-font-lock-settings)))
+    (if (fboundp 'treesit-font-lock-setting-language)
+        (seq-filter (lambda (setting)
+                      (treesit-language-available-p
+                       (treesit-font-lock-setting-language setting)))
+                    settings)
+      settings)))
 
 (defgroup templ-ts nil
   "Major mode for Templ, using Tree-Sitter."
